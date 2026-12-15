@@ -8,6 +8,7 @@ from model import CNN
 
 
 def load_model(model_path):
+    """Load trained CNN weights and set the model to evaluation mode."""
     model = CNN()
     model.load_state_dict(
         torch.load(model_path, map_location="cpu", weights_only=True)
@@ -18,7 +19,7 @@ def load_model(model_path):
 
 
 def evaluate_models(baseline, augmented, test_loader, sigma):
-
+    """Evaluate both CNNs using identical test images and Gaussian noise."""
     torch.manual_seed(16)
 
     baseline_correct = 0

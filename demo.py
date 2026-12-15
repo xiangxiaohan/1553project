@@ -7,7 +7,7 @@ from evaluate import load_model
 
 
 def demo(image_index=0, sigma=0.5):
-
+    """Compare both trained CNNs on a selected noisy MNIST image."""
     torch.manual_seed(16)
 
     _, _, test_loader = get_data_loaders(seed=16)

@@ -5,6 +5,7 @@ from dataset import get_data_loaders
 
 
 def add_gaussian_noise(images, sigma=0.3):
+    """Add Gaussian noise and keep pixel values within [0, 1]."""
     noise = torch.randn_like(images) * sigma
     noisy_images = images + noise
     return torch.clamp(noisy_images, 0.0, 1.0)

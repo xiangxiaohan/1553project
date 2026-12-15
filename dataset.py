@@ -4,6 +4,7 @@ from torch.utils.data import random_split, DataLoader
 
 
 def get_data_loaders(batch_size=64, seed=42):
+    """Load MNIST and return training, validation, and test data loaders."""
     transform = transforms.ToTensor()
 
     full_train_dataset = datasets.MNIST(

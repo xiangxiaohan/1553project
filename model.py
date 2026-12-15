@@ -4,6 +4,7 @@ import torch.nn.functional as F
 
 
 class CNN(nn.Module):
+    """A convolutional neural network for MNIST digit classification."""
     def __init__(self):
         super().__init__()
 
@@ -27,6 +28,7 @@ class CNN(nn.Module):
         self.fc2 = nn.Linear(128, 10)
 
     def forward(self, x):
+        """Extract image features and return ten classification logits."""
         x = self.pool(F.relu(self.conv1(x)))
         x = self.pool(F.relu(self.conv2(x)))
 

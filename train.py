@@ -11,7 +11,7 @@ from model import CNN
 
 def train_one_epoch(model, train_loader, criterion, optimizer,
                     augment=False, sigma=0.3, probability=0.5):
-
+    """Train the CNN for one epoch with optional Gaussian noise augmentation."""
     model.train()
 
     total_loss = 0
@@ -42,7 +42,7 @@ def train_one_epoch(model, train_loader, criterion, optimizer,
 
 
 def validate(model, val_loader, criterion):
-
+    """Calculate validation loss and accuracy without updating model parameters."""
     model.eval()
 
     total_loss = 0
@@ -63,7 +63,7 @@ def validate(model, val_loader, criterion):
 
 
 def train_model(model_name, augment=False, epochs=10):
-
+    """Train a CNN and save its model weights and training history."""
     torch.manual_seed(16)
 
     train_loader, val_loader, _ = get_data_loaders(

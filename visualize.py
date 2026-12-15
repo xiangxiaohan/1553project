@@ -1,7 +1,7 @@
 import pandas as pd
 import matplotlib.pyplot as plt
 from pathlib import Path
-
+"""Generate robustness and training curves from experimental results."""
 Path("results").mkdir(exist_ok=True)
 
 results = pd.read_csv("results/noise_accuracy.csv")
