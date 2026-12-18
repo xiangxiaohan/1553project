@@ -5,14 +5,19 @@ import pandas as pd
 from pathlib import Path
 
 from dataset import get_data_loaders
-from augmentation import add_gaussian_noise, add_random_gaussian_noise
+from augmentation import (
+    add_gaussian_noise,
+    add_random_gaussian_noise,
+    add_salt_pepper_noise
+)
 from model import CNN
 
 
 def train_one_epoch(model, train_loader, criterion, optimizer,
                     augment=False, sigma=0.3, probability=0.5,
-                    random_sigma=False):
-    """Train the CNN for one epoch with optional Gaussian noise augmentation."""
+                    random_sigma=False, noise_type="gaussian",
+                    amount=0.3):
+    """Train the CNN for one epoch with optional noise augmentation."""
     model.train()
 
     total_loss = 0
@@ -24,11 +29,16 @@ def train_one_epoch(model, train_loader, criterion, optimizer,
         if augment:
             mask = torch.rand(images.size(0), 1, 1, 1) < probability
 
-            # Select fixed or random Gaussian noise
-            if random_sigma:
-                noisy_images = add_random_gaussian_noise(images)
+            # Select the noise augmentation strategy
+            if noise_type == "salt_pepper":
+                noisy_images = add_salt_pepper_noise(images, amount)
+            elif noise_type == "gaussian":
+                if random_sigma:
+                    noisy_images = add_random_gaussian_noise(images)
+                else:
+                    noisy_images = add_gaussian_noise(images, sigma)
             else:
-                noisy_images = add_gaussian_noise(images, sigma)
+                raise ValueError("Unsupported noise type")
 
             # Apply noise only to selected images
             images = torch.where(mask, noisy_images, images)
@@ -69,7 +79,9 @@ def validate(model, val_loader, criterion):
     return total_loss / total, correct / total * 100
 
 
-def train_model(model_name, augment=False, epochs=10, random_sigma=False):
+def train_model(model_name, augment=False, epochs=10,
+                random_sigma=False, noise_type="gaussian",
+                amount=0.3):
     """Train a CNN and save its model weights and training history."""
     torch.manual_seed(16)
 
@@ -88,7 +100,9 @@ def train_model(model_name, augment=False, epochs=10, random_sigma=False):
         train_loss, train_acc = train_one_epoch(
             model, train_loader, criterion, optimizer,
             augment=augment,
-            random_sigma=random_sigma
+            random_sigma=random_sigma,
+            noise_type=noise_type,
+            amount=amount
         )
 
         val_loss, val_acc = validate(
@@ -135,6 +149,15 @@ if __name__ == "__main__":
     # train_model("baseline", augment=False, epochs=10)
     # train_model("augmented", augment=True, epochs=10)
 
-    # Random Gaussian noise experiment
-    train_model("random_augmented", augment=True,
-                epochs=10, random_sigma=True)
+    # Random Gaussian noise experiment (already completed)
+    # train_model("random_augmented", augment=True,
+    #             epochs=10, random_sigma=True)
+
+    # Salt-and-Pepper noise experiment
+    train_model(
+        "salt_pepper_augmented",
+        augment=True,
+        epochs=10,
+        noise_type="salt_pepper",
+        amount=0.3
+    )

@@ -3,7 +3,7 @@ import pandas as pd
 from pathlib import Path
 
 from dataset import get_data_loaders
-from augmentation import add_gaussian_noise
+from augmentation import add_gaussian_noise, add_salt_pepper_noise
 from model import CNN
 
 
@@ -18,57 +18,50 @@ def load_model(model_path):
     return model
 
 
-def evaluate_models(baseline, augmented, test_loader, sigma,
-                    random_augmented=None):
-    """Evaluate CNNs using identical test images and Gaussian noise."""
+def evaluate_models(models, test_loader, noise_level,
+                    noise_type="gaussian"):
+    """Evaluate all CNNs using identical test images and noise."""
     torch.manual_seed(16)
 
-    baseline_correct = 0
-    augmented_correct = 0
-    random_correct = 0
+    correct = {name: 0 for name in models}
     total = 0
 
     with torch.no_grad():
         for images, labels in test_loader:
 
             # Generate identical noisy images for all models
-            noisy_images = add_gaussian_noise(images, sigma)
+            if noise_type == "gaussian":
+                noisy_images = add_gaussian_noise(
+                    images, sigma=noise_level
+                )
 
-            baseline_outputs = baseline(noisy_images)
-            augmented_outputs = augmented(noisy_images)
+            elif noise_type == "salt_pepper":
+                noisy_images = add_salt_pepper_noise(
+                    images, amount=noise_level
+                )
 
-            baseline_predictions = baseline_outputs.argmax(dim=1)
-            augmented_predictions = augmented_outputs.argmax(dim=1)
+            else:
+                raise ValueError("Unsupported noise type.")
 
-            baseline_correct += (
-                baseline_predictions == labels
-            ).sum().item()
+            # Evaluate each model on the same noisy images
+            for name, model in models.items():
 
-            augmented_correct += (
-                augmented_predictions == labels
-            ).sum().item()
+                outputs = model(noisy_images)
+                predictions = outputs.argmax(dim=1)
 
-            # Evaluate the random augmented model
-            if random_augmented is not None:
-                random_outputs = random_augmented(noisy_images)
-                random_predictions = random_outputs.argmax(dim=1)
-
-                random_correct += (
-                    random_predictions == labels
+                correct[name] += (
+                    predictions == labels
                 ).sum().item()
 
             total += labels.size(0)
 
-    # Calculate classification accuracy
-    baseline_accuracy = baseline_correct / total * 100
-    augmented_accuracy = augmented_correct / total * 100
+    # Calculate classification accuracy for each model
+    accuracies = {
+        name: count / total * 100
+        for name, count in correct.items()
+    }
 
-    if random_augmented is not None:
-        random_accuracy = random_correct / total * 100
-
-        return baseline_accuracy, augmented_accuracy, random_accuracy
-
-    return baseline_accuracy, augmented_accuracy
+    return accuracies
 
 
 if __name__ == "__main__":
@@ -77,49 +70,71 @@ if __name__ == "__main__":
         batch_size=64, seed=16
     )
 
-    # Load all three trained models
-    baseline = load_model("models/baseline_cnn.pth")
-    augmented = load_model("models/augmented_cnn.pth")
-    random_augmented = load_model("models/random_augmented_cnn.pth")
+    # Load all four trained models
+    models = {
+        "baseline": load_model(
+            "models/baseline_cnn.pth"
+        ),
+        "augmented": load_model(
+            "models/augmented_cnn.pth"
+        ),
+        "random_augmented": load_model(
+            "models/random_augmented_cnn.pth"
+        ),
+        "salt_pepper_augmented": load_model(
+            "models/salt_pepper_augmented_cnn.pth"
+        )
+    }
 
     noise_levels = [0.0, 0.1, 0.2, 0.3, 0.4, 0.5]
 
-    results = []
-
-    for sigma in noise_levels:
-
-        baseline_acc, augmented_acc, random_acc = evaluate_models(
-            baseline, augmented, test_loader, sigma,
-            random_augmented=random_augmented
-        )
-
-        # Calculate improvements in percentage points
-        fixed_gain = augmented_acc - baseline_acc
-        random_gain = random_acc - baseline_acc
-        random_vs_fixed = random_acc - augmented_acc
-
-        results.append({
-            "sigma": sigma,
-            "baseline_accuracy": baseline_acc,
-            "augmented_accuracy": augmented_acc,
-            "random_augmented_accuracy": random_acc,
-            "fixed_gain": fixed_gain,
-            "random_gain": random_gain,
-            "random_vs_fixed": random_vs_fixed
-        })
-
-        print(
-            f"Sigma: {sigma:.1f} | "
-            f"Baseline: {baseline_acc:.2f}% | "
-            f"Fixed: {augmented_acc:.2f}% | "
-            f"Random: {random_acc:.2f}% | "
-            f"Random vs Fixed: {random_vs_fixed:+.2f} pp"
-        )
-
     Path("results").mkdir(exist_ok=True)
 
-    # Save the new comparison without overwriting previous results
-    pd.DataFrame(results).to_csv(
-        "results/random_noise_accuracy.csv",
-        index=False
-    )
+    # Evaluate all models under both noise types
+    for noise_type in ["gaussian", "salt_pepper"]:
+
+        results = []
+
+        print(f"\nNoise Type: {noise_type}")
+
+        for noise_level in noise_levels:
+
+            accuracies = evaluate_models(
+                models,
+                test_loader,
+                noise_level,
+                noise_type=noise_type
+            )
+
+            baseline_acc = accuracies["baseline"]
+            fixed_acc = accuracies["augmented"]
+            random_acc = accuracies["random_augmented"]
+            salt_pepper_acc = accuracies["salt_pepper_augmented"]
+
+            # Record the appropriate noise parameter
+            level_name = (
+                "sigma" if noise_type == "gaussian"
+                else "amount"
+            )
+
+            results.append({
+                level_name: noise_level,
+                "baseline_accuracy": baseline_acc,
+                "augmented_accuracy": fixed_acc,
+                "random_augmented_accuracy": random_acc,
+                "salt_pepper_augmented_accuracy": salt_pepper_acc
+            })
+
+            print(
+                f"{level_name}: {noise_level:.1f} | "
+                f"Baseline: {baseline_acc:.2f}% | "
+                f"Fixed Gaussian: {fixed_acc:.2f}% | "
+                f"Random Gaussian: {random_acc:.2f}% | "
+                f"Salt-and-Pepper: {salt_pepper_acc:.2f}%"
+            )
+
+        # Save new results without overwriting previous experiments
+        pd.DataFrame(results).to_csv(
+            f"results/{noise_type}_comparison_accuracy.csv",
+            index=False
+        )
