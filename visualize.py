@@ -1,5 +1,6 @@
 """Generate robustness and training curves from experimental results."""
 
+import argparse
 import pandas as pd
 import matplotlib.pyplot as plt
 from pathlib import Path
@@ -106,9 +107,8 @@ def plot_training_curves(models, filename):
 def visualize_original_experiment():
     """Generate figures for the original Gaussian noise experiment."""
 
-    # Reuse the corresponding results from the Gaussian comparison
     results = pd.read_csv(
-        "results/gaussian_comparison_accuracy.csv"
+        "results/noise_accuracy.csv"
     )
 
     models = {
@@ -135,7 +135,7 @@ def visualize_random_noise_experiment():
     """Generate figures for fixed and random Gaussian noise augmentation."""
 
     results = pd.read_csv(
-        "results/gaussian_comparison_accuracy.csv"
+        "results/random_noise_accuracy.csv"
     )
 
     models = {
@@ -238,20 +238,55 @@ def visualize_architecture_comparison():
     )
 
 
+# Map experiment names to their visualization functions
+EXPERIMENTS = {
+    "original": visualize_original_experiment,
+    "random": visualize_random_noise_experiment,
+    "noise": visualize_noise_comparison,
+    "architecture": visualize_architecture_comparison
+}
+
+
 if __name__ == "__main__":
+
+    # Allow users to select which figures to generate
+    parser = argparse.ArgumentParser(
+        description="Generate CNN noise robustness figures."
+    )
+
+    parser.add_argument(
+        "--experiment",
+        choices=["all"] + list(EXPERIMENTS.keys()),
+        required=True,
+        help="Select an experiment, or 'all' to generate all figures."
+    )
+
+    # Optionally save figures without opening plot windows
+    parser.add_argument(
+        "--no-show",
+        action="store_true",
+        help="Save figures without displaying them."
+    )
+
+    args = parser.parse_args()
 
     Path("results").mkdir(exist_ok=True)
 
-    # Original experiment (already completed)
-    # visualize_original_experiment()
+    if args.experiment == "all":
 
-    # Random Gaussian noise experiment (already completed)
-    # visualize_random_noise_experiment()
+        for name, visualize_function in EXPERIMENTS.items():
 
-    # Different noise types experiment (already completed)
-    # visualize_noise_comparison()
+            print(f"Generating figures: {name}")
+            visualize_function()
 
-    # Different CNN architectures experiment
-    visualize_architecture_comparison()
+    else:
 
-    plt.show()
+        print(f"Generating figures: {args.experiment}")
+        EXPERIMENTS[args.experiment]()
+
+    print("\nSelected figures generated successfully.")
+
+    if args.no_show:
+        plt.close("all")
+    else:
+        plt.show()

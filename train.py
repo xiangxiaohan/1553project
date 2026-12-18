@@ -1,3 +1,4 @@
+import argparse
 import torch
 import torch.nn as nn
 import torch.optim as optim
@@ -83,13 +84,14 @@ def train_model(model_name, augment=False, epochs=10,
                 random_sigma=False, noise_type="gaussian",
                 amount=0.3, model_class=CNN):
     """Train a selected CNN architecture and save its experimental results."""
+
+    # Reset the random seed before training each model
     torch.manual_seed(16)
 
     train_loader, val_loader, _ = get_data_loaders(
         batch_size=64, seed=16
     )
 
-    # Initialize the selected CNN architecture
     model = model_class()
 
     criterion = nn.CrossEntropyLoss()
@@ -148,40 +150,79 @@ def train_model(model_name, augment=False, epochs=10,
     return model
 
 
+# Define the training configurations for all six models
+EXPERIMENTS = {
+    "baseline": {
+        "augment": False,
+        "epochs": 10,
+        "model_class": CNN
+    },
+
+    "augmented": {
+        "augment": True,
+        "epochs": 10,
+        "noise_type": "gaussian",
+        "random_sigma": False,
+        "model_class": CNN
+    },
+
+    "random_augmented": {
+        "augment": True,
+        "epochs": 10,
+        "noise_type": "gaussian",
+        "random_sigma": True,
+        "model_class": CNN
+    },
+
+    "salt_pepper_augmented": {
+        "augment": True,
+        "epochs": 10,
+        "noise_type": "salt_pepper",
+        "amount": 0.3,
+        "model_class": CNN
+    },
+
+    "deeper_baseline": {
+        "augment": False,
+        "epochs": 10,
+        "model_class": DeeperCNN
+    },
+
+    "deeper_augmented": {
+        "augment": True,
+        "epochs": 10,
+        "noise_type": "gaussian",
+        "random_sigma": False,
+        "model_class": DeeperCNN
+    }
+}
+
+
 if __name__ == "__main__":
 
-    # Original experiments (already completed)
-    # train_model("baseline", augment=False, epochs=10)
-    # train_model("augmented", augment=True, epochs=10)
-
-    # Random Gaussian noise experiment (already completed)
-    # train_model("random_augmented", augment=True,
-    #             epochs=10, random_sigma=True)
-
-    # Salt-and-Pepper noise experiment (already completed)
-    # train_model(
-    #     "salt_pepper_augmented",
-    #     augment=True,
-    #     epochs=10,
-    #     noise_type="salt_pepper",
-    #     amount=0.3
-    # )
-
-    # Deeper CNN trained on clean images only
-    train_model(
-        "deeper_baseline",
-        augment=False,
-        epochs=10,
-        model_class=DeeperCNN
+    # Allow users to select experiments from the command line
+    parser = argparse.ArgumentParser(
+        description="Train CNN noise robustness experiments."
     )
 
-    # Deeper CNN trained with fixed Gaussian noise augmentation
-    # Each image has a 50% probability of receiving noise with sigma = 0.3
-    train_model(
-        "deeper_augmented",
-        augment=True,
-        epochs=10,
-        random_sigma=False,
-        noise_type="gaussian",
-        model_class=DeeperCNN
+    parser.add_argument(
+        "--model",
+        choices=["all"] + list(EXPERIMENTS.keys()),
+        required=True,
+        help="Select a model to train, or 'all' to train every model."
     )
+
+    args = parser.parse_args()
+
+    # Train all models or only the selected model
+    if args.model == "all":
+
+        for model_name, settings in EXPERIMENTS.items():
+            train_model(model_name, **settings)
+
+    else:
+
+        train_model(
+            args.model,
+            **EXPERIMENTS[args.model]
+        )

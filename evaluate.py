@@ -1,3 +1,4 @@
+import argparse
 import torch
 import pandas as pd
 from pathlib import Path
@@ -7,21 +8,51 @@ from augmentation import add_gaussian_noise, add_salt_pepper_noise
 from model import CNN, DeeperCNN
 
 
+# Common noise levels used in all experiments
+NOISE_LEVELS = [0.0, 0.1, 0.2, 0.3, 0.4, 0.5]
+
+
+# Define the architecture of each trained model
+MODEL_CLASSES = {
+    "baseline": CNN,
+    "augmented": CNN,
+    "random_augmented": CNN,
+    "salt_pepper_augmented": CNN,
+    "deeper_baseline": DeeperCNN,
+    "deeper_augmented": DeeperCNN
+}
+
+
 def load_model(model_path, model_class=CNN):
-    """Load trained model weights using the specified CNN architecture."""
+    """Load trained model weights using the specified architecture."""
+
     model = model_class()
 
     model.load_state_dict(
         torch.load(model_path, map_location="cpu", weights_only=True)
     )
+
     model.eval()
 
     return model
 
 
+def load_models(model_names):
+    """Load the selected trained models."""
+
+    return {
+        name: load_model(
+            f"models/{name}_cnn.pth",
+            model_class=MODEL_CLASSES[name]
+        )
+        for name in model_names
+    }
+
+
 def evaluate_models(models, test_loader, noise_level,
                     noise_type="gaussian"):
     """Evaluate all CNNs using identical test images and noise."""
+
     torch.manual_seed(16)
 
     correct = {name: 0 for name in models}
@@ -65,151 +96,217 @@ def evaluate_models(models, test_loader, noise_level,
     return accuracies
 
 
+def evaluate_noise_levels(models, test_loader, noise_type):
+    """Evaluate selected models across all predefined noise levels."""
+
+    level_name = (
+        "sigma" if noise_type == "gaussian"
+        else "amount"
+    )
+
+    results = []
+
+    print(f"\nNoise Type: {noise_type}")
+
+    for noise_level in NOISE_LEVELS:
+
+        accuracies = evaluate_models(
+            models,
+            test_loader,
+            noise_level,
+            noise_type=noise_type
+        )
+
+        # Record the noise level and accuracy of each model
+        row = {level_name: noise_level}
+
+        for name, accuracy in accuracies.items():
+            row[f"{name}_accuracy"] = accuracy
+
+        results.append(row)
+
+        # Print the evaluation results
+        accuracy_text = " | ".join(
+            f"{name}: {accuracy:.2f}%"
+            for name, accuracy in accuracies.items()
+        )
+
+        print(
+            f"{level_name}: {noise_level:.1f} | "
+            f"{accuracy_text}"
+        )
+
+    return pd.DataFrame(results)
+
+
+def save_original_results(results):
+    """Save results using the original experiment's CSV format."""
+
+    original = results[
+        [
+            "sigma",
+            "baseline_accuracy",
+            "augmented_accuracy"
+        ]
+    ].copy()
+
+    # Calculate accuracy improvement in percentage points
+    original["difference"] = (
+        original["augmented_accuracy"]
+        - original["baseline_accuracy"]
+    )
+
+    original.to_csv(
+        "results/noise_accuracy.csv",
+        index=False
+    )
+
+
+def save_random_results(results):
+    """Save fixed and random Gaussian noise comparison results."""
+
+    random_results = results[
+        [
+            "sigma",
+            "baseline_accuracy",
+            "augmented_accuracy",
+            "random_augmented_accuracy"
+        ]
+    ].copy()
+
+    # Calculate accuracy improvements in percentage points
+    random_results["fixed_gain"] = (
+        random_results["augmented_accuracy"]
+        - random_results["baseline_accuracy"]
+    )
+
+    random_results["random_gain"] = (
+        random_results["random_augmented_accuracy"]
+        - random_results["baseline_accuracy"]
+    )
+
+    random_results["random_vs_fixed"] = (
+        random_results["random_augmented_accuracy"]
+        - random_results["augmented_accuracy"]
+    )
+
+    random_results.to_csv(
+        "results/random_noise_accuracy.csv",
+        index=False
+    )
+
+
+def evaluate_original_experiment(test_loader):
+    """Evaluate the original baseline and augmented CNNs."""
+
+    models = load_models([
+        "baseline",
+        "augmented"
+    ])
+
+    results = evaluate_noise_levels(
+        models,
+        test_loader,
+        noise_type="gaussian"
+    )
+
+    save_original_results(results)
+
+
+def evaluate_random_experiment(test_loader):
+    """Compare fixed and random Gaussian noise augmentation."""
+
+    models = load_models([
+        "baseline",
+        "augmented",
+        "random_augmented"
+    ])
+
+    results = evaluate_noise_levels(
+        models,
+        test_loader,
+        noise_type="gaussian"
+    )
+
+    save_random_results(results)
+
+
 def evaluate_noise_comparison(test_loader):
     """Compare different noise augmentation strategies."""
 
-    # Load the four models from previous experiments
-    models = {
-        "baseline": load_model(
-            "models/baseline_cnn.pth"
-        ),
-        "augmented": load_model(
-            "models/augmented_cnn.pth"
-        ),
-        "random_augmented": load_model(
-            "models/random_augmented_cnn.pth"
-        ),
-        "salt_pepper_augmented": load_model(
-            "models/salt_pepper_augmented_cnn.pth"
-        )
-    }
+    models = load_models([
+        "baseline",
+        "augmented",
+        "random_augmented",
+        "salt_pepper_augmented"
+    ])
 
-    noise_levels = [0.0, 0.1, 0.2, 0.3, 0.4, 0.5]
+    # Evaluate all four models under Gaussian noise
+    gaussian_results = evaluate_noise_levels(
+        models,
+        test_loader,
+        noise_type="gaussian"
+    )
 
-    # Evaluate all models under both noise types
-    for noise_type in ["gaussian", "salt_pepper"]:
+    gaussian_results.to_csv(
+        "results/gaussian_comparison_accuracy.csv",
+        index=False
+    )
 
-        results = []
+    # Evaluate all four models under salt-and-pepper noise
+    salt_pepper_results = evaluate_noise_levels(
+        models,
+        test_loader,
+        noise_type="salt_pepper"
+    )
 
-        print(f"\nNoise Type: {noise_type}")
+    salt_pepper_results.to_csv(
+        "results/salt_pepper_comparison_accuracy.csv",
+        index=False
+    )
 
-        for noise_level in noise_levels:
-
-            accuracies = evaluate_models(
-                models,
-                test_loader,
-                noise_level,
-                noise_type=noise_type
-            )
-
-            baseline_acc = accuracies["baseline"]
-            fixed_acc = accuracies["augmented"]
-            random_acc = accuracies["random_augmented"]
-            salt_pepper_acc = accuracies["salt_pepper_augmented"]
-
-            # Record the appropriate noise parameter
-            level_name = (
-                "sigma" if noise_type == "gaussian"
-                else "amount"
-            )
-
-            results.append({
-                level_name: noise_level,
-                "baseline_accuracy": baseline_acc,
-                "augmented_accuracy": fixed_acc,
-                "random_augmented_accuracy": random_acc,
-                "salt_pepper_augmented_accuracy": salt_pepper_acc
-            })
-
-            print(
-                f"{level_name}: {noise_level:.1f} | "
-                f"Baseline: {baseline_acc:.2f}% | "
-                f"Fixed Gaussian: {fixed_acc:.2f}% | "
-                f"Random Gaussian: {random_acc:.2f}% | "
-                f"Salt-and-Pepper: {salt_pepper_acc:.2f}%"
-            )
-
-        # Save noise comparison results
-        pd.DataFrame(results).to_csv(
-            f"results/{noise_type}_comparison_accuracy.csv",
-            index=False
-        )
+    return gaussian_results
 
 
 def evaluate_architecture_comparison(test_loader):
     """Compare the robustness of original and deeper CNN architectures."""
 
-    # Load original and deeper CNNs using their corresponding architectures
-    models = {
-        "baseline": load_model(
-            "models/baseline_cnn.pth",
-            model_class=CNN
-        ),
-        "augmented": load_model(
-            "models/augmented_cnn.pth",
-            model_class=CNN
-        ),
-        "deeper_baseline": load_model(
-            "models/deeper_baseline_cnn.pth",
-            model_class=DeeperCNN
-        ),
-        "deeper_augmented": load_model(
-            "models/deeper_augmented_cnn.pth",
-            model_class=DeeperCNN
-        )
-    }
+    models = load_models([
+        "baseline",
+        "augmented",
+        "deeper_baseline",
+        "deeper_augmented"
+    ])
 
-    noise_levels = [0.0, 0.1, 0.2, 0.3, 0.4, 0.5]
+    results = evaluate_noise_levels(
+        models,
+        test_loader,
+        noise_type="gaussian"
+    )
 
-    results = []
+    # Calculate augmentation gains for both architectures
+    results["original_gain"] = (
+        results["augmented_accuracy"]
+        - results["baseline_accuracy"]
+    )
 
-    print("\nCNN Architecture Comparison")
+    results["deeper_gain"] = (
+        results["deeper_augmented_accuracy"]
+        - results["deeper_baseline_accuracy"]
+    )
 
-    for sigma in noise_levels:
+    # Calculate architecture differences under identical training strategies
+    results["baseline_architecture_gain"] = (
+        results["deeper_baseline_accuracy"]
+        - results["baseline_accuracy"]
+    )
 
-        # Evaluate all four models using identical Gaussian noise
-        accuracies = evaluate_models(
-            models,
-            test_loader,
-            sigma,
-            noise_type="gaussian"
-        )
+    results["augmented_architecture_gain"] = (
+        results["deeper_augmented_accuracy"]
+        - results["augmented_accuracy"]
+    )
 
-        baseline_acc = accuracies["baseline"]
-        augmented_acc = accuracies["augmented"]
-        deeper_baseline_acc = accuracies["deeper_baseline"]
-        deeper_augmented_acc = accuracies["deeper_augmented"]
-
-        # Calculate augmentation gains for both architectures
-        original_gain = augmented_acc - baseline_acc
-        deeper_gain = deeper_augmented_acc - deeper_baseline_acc
-
-        # Calculate architecture differences under the same training strategy
-        baseline_architecture_gain = deeper_baseline_acc - baseline_acc
-        augmented_architecture_gain = deeper_augmented_acc - augmented_acc
-
-        results.append({
-            "sigma": sigma,
-            "baseline_accuracy": baseline_acc,
-            "augmented_accuracy": augmented_acc,
-            "deeper_baseline_accuracy": deeper_baseline_acc,
-            "deeper_augmented_accuracy": deeper_augmented_acc,
-            "original_gain": original_gain,
-            "deeper_gain": deeper_gain,
-            "baseline_architecture_gain": baseline_architecture_gain,
-            "augmented_architecture_gain": augmented_architecture_gain
-        })
-
-        print(
-            f"Sigma: {sigma:.1f} | "
-            f"Original Baseline: {baseline_acc:.2f}% | "
-            f"Original Augmented: {augmented_acc:.2f}% | "
-            f"Deeper Baseline: {deeper_baseline_acc:.2f}% | "
-            f"Deeper Augmented: {deeper_augmented_acc:.2f}%"
-        )
-
-    # Save architecture comparison without overwriting previous results
-    pd.DataFrame(results).to_csv(
+    results.to_csv(
         "results/architecture_comparison_accuracy.csv",
         index=False
     )
@@ -217,14 +314,56 @@ def evaluate_architecture_comparison(test_loader):
 
 if __name__ == "__main__":
 
+    # Allow users to select an evaluation experiment
+    parser = argparse.ArgumentParser(
+        description="Evaluate CNN noise robustness experiments."
+    )
+
+    parser.add_argument(
+        "--experiment",
+        choices=[
+            "all",
+            "original",
+            "random",
+            "noise",
+            "architecture"
+        ],
+        required=True,
+        help="Select an evaluation experiment, or 'all' to run all experiments."
+    )
+
+    args = parser.parse_args()
+
     _, _, test_loader = get_data_loaders(
         batch_size=64, seed=16
     )
 
     Path("results").mkdir(exist_ok=True)
 
-    # Previous noise comparison experiments (already completed)
-    # evaluate_noise_comparison(test_loader)
+    if args.experiment == "original":
 
-    # Compare original and deeper CNN architectures
-    evaluate_architecture_comparison(test_loader)
+        evaluate_original_experiment(test_loader)
+
+    elif args.experiment == "random":
+
+        evaluate_random_experiment(test_loader)
+
+    elif args.experiment == "noise":
+
+        evaluate_noise_comparison(test_loader)
+
+    elif args.experiment == "architecture":
+
+        evaluate_architecture_comparison(test_loader)
+
+    elif args.experiment == "all":
+
+        # Reuse Gaussian test results to avoid redundant evaluations
+        gaussian_results = evaluate_noise_comparison(test_loader)
+
+        save_original_results(gaussian_results)
+        save_random_results(gaussian_results)
+
+        evaluate_architecture_comparison(test_loader)
+
+    print("\nSelected evaluation completed successfully.")
