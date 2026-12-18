@@ -5,74 +5,41 @@ import matplotlib.pyplot as plt
 from pathlib import Path
 
 
-Path("results").mkdir(exist_ok=True)
-
-# Load test results for both noise types
-gaussian_results = pd.read_csv(
-    "results/gaussian_comparison_accuracy.csv"
-)
-
-salt_pepper_results = pd.read_csv(
-    "results/salt_pepper_comparison_accuracy.csv"
-)
-
-# Load training histories for all four models
-baseline = pd.read_csv("results/baseline_history.csv")
-augmented = pd.read_csv("results/augmented_history.csv")
-random_augmented = pd.read_csv(
-    "results/random_augmented_history.csv"
-)
-salt_pepper_augmented = pd.read_csv(
-    "results/salt_pepper_augmented_history.csv"
-)
+# Define consistent colors and markers for all models
+MODEL_STYLES = {
+    "baseline": ("tab:blue", "o"),
+    "augmented": ("tab:orange", "s"),
+    "random_augmented": ("tab:green", "^"),
+    "salt_pepper_augmented": ("tab:red", "D"),
+    "deeper_baseline": ("tab:purple", "^"),
+    "deeper_augmented": ("tab:brown", "D")
+}
 
 
-def plot_robustness(results, noise_column, xlabel,
-                    title, filename):
-    """Compare the robustness of four CNNs under a given noise type."""
+def plot_robustness(results, models, noise_column, xlabel,
+                    title, filename, ylim=(50, 100)):
+    """Compare model robustness under a given noise type."""
 
     plt.figure(figsize=(8, 5))
 
-    plt.plot(
-        results[noise_column],
-        results["baseline_accuracy"],
-        marker="o",
-        color="tab:blue",
-        label="Baseline CNN"
-    )
+    # Plot the accuracy curve for each selected model
+    for model_name, label in models.items():
 
-    plt.plot(
-        results[noise_column],
-        results["augmented_accuracy"],
-        marker="s",
-        color="tab:orange",
-        label="Fixed Gaussian CNN"
-    )
+        color, marker = MODEL_STYLES[model_name]
 
-    plt.plot(
-        results[noise_column],
-        results["random_augmented_accuracy"],
-        marker="^",
-        color="tab:green",
-        label="Random Gaussian CNN"
-    )
-
-    plt.plot(
-        results[noise_column],
-        results["salt_pepper_augmented_accuracy"],
-        marker="D",
-        color="tab:red",
-        label="Salt-and-Pepper CNN"
-    )
+        plt.plot(
+            results[noise_column],
+            results[f"{model_name}_accuracy"],
+            marker=marker,
+            color=color,
+            label=label
+        )
 
     plt.xlabel(xlabel)
     plt.ylabel("Classification Accuracy (%)")
     plt.title(title)
     plt.xticks(results[noise_column])
-
-    # Use the same y-axis range for both noise types
-    plt.ylim(20, 100)
-
+    plt.ylim(*ylim)
     plt.legend()
     plt.grid(alpha=0.3)
     plt.tight_layout()
@@ -84,84 +51,207 @@ def plot_robustness(results, noise_column, xlabel,
     )
 
 
-# Gaussian noise robustness comparison
-plot_robustness(
-    gaussian_results,
-    noise_column="sigma",
-    xlabel="Gaussian Noise Level (Sigma)",
-    title="CNN Robustness to Gaussian Noise",
-    filename="results/gaussian_comparison_accuracy.png"
-)
+def plot_training_curves(models, filename):
+    """Compare training and validation histories of selected models."""
 
+    # Load training histories for the selected models
+    histories = {
+        model_name: pd.read_csv(
+            f"results/{model_name}_history.csv"
+        )
+        for model_name in models
+    }
 
-# Salt-and-pepper noise robustness comparison
-plot_robustness(
-    salt_pepper_results,
-    noise_column="amount",
-    xlabel="Salt-and-Pepper Noise Level (Amount)",
-    title="CNN Robustness to Salt-and-Pepper Noise",
-    filename="results/salt_pepper_comparison_accuracy.png"
-)
+    metrics = [
+        ("train_loss", "Training Loss"),
+        ("train_accuracy", "Training Accuracy (%)"),
+        ("val_loss", "Validation Loss"),
+        ("val_accuracy", "Validation Accuracy (%)")
+    ]
 
+    fig, axes = plt.subplots(2, 2, figsize=(12, 8))
 
-# Training and validation curves
-metrics = [
-    ("train_loss", "Training Loss"),
-    ("train_accuracy", "Training Accuracy (%)"),
-    ("val_loss", "Validation Loss"),
-    ("val_accuracy", "Validation Accuracy (%)")
-]
+    for ax, (column, title) in zip(axes.flatten(), metrics):
 
-fig, axes = plt.subplots(2, 2, figsize=(12, 8))
+        # Plot each model using its consistent color and marker
+        for model_name, label in models.items():
 
-for ax, (column, title) in zip(axes.flatten(), metrics):
+            history = histories[model_name]
+            color, marker = MODEL_STYLES[model_name]
 
-    ax.plot(
-        baseline["epoch"],
-        baseline[column],
-        marker="o",
-        color="tab:blue",
-        label="Baseline CNN"
+            ax.plot(
+                history["epoch"],
+                history[column],
+                marker=marker,
+                color=color,
+                label=label
+            )
+
+        ax.set_title(title)
+        ax.set_xlabel("Epoch")
+        ax.set_ylabel(title)
+        ax.set_xticks(range(1, 11))
+        ax.legend()
+        ax.grid(alpha=0.3)
+
+    plt.tight_layout()
+
+    plt.savefig(
+        filename,
+        dpi=300,
+        bbox_inches="tight"
     )
 
-    ax.plot(
-        augmented["epoch"],
-        augmented[column],
-        marker="s",
-        color="tab:orange",
-        label="Fixed Gaussian CNN"
+
+def visualize_original_experiment():
+    """Generate figures for the original Gaussian noise experiment."""
+
+    # Reuse the corresponding results from the Gaussian comparison
+    results = pd.read_csv(
+        "results/gaussian_comparison_accuracy.csv"
     )
 
-    ax.plot(
-        random_augmented["epoch"],
-        random_augmented[column],
-        marker="^",
-        color="tab:green",
-        label="Random Gaussian CNN"
+    models = {
+        "baseline": "Baseline CNN",
+        "augmented": "Augmented CNN"
+    }
+
+    plot_robustness(
+        results,
+        models,
+        noise_column="sigma",
+        xlabel="Gaussian Noise Level (Sigma)",
+        title="CNN Robustness to Gaussian Noise",
+        filename="results/noise_accuracy.png"
     )
 
-    ax.plot(
-        salt_pepper_augmented["epoch"],
-        salt_pepper_augmented[column],
-        marker="D",
-        color="tab:red",
-        label="Salt-and-Pepper CNN"
+    plot_training_curves(
+        models,
+        filename="results/training_curves.png"
     )
 
-    ax.set_title(title)
-    ax.set_xlabel("Epoch")
-    ax.set_ylabel(title)
-    ax.set_xticks(range(1, 11))
-    ax.legend()
-    ax.grid(alpha=0.3)
 
-plt.tight_layout()
+def visualize_random_noise_experiment():
+    """Generate figures for fixed and random Gaussian noise augmentation."""
 
-# Save the four-model comparison without overwriting old figures
-plt.savefig(
-    "results/salt_pepper_training_curves.png",
-    dpi=300,
-    bbox_inches="tight"
-)
+    results = pd.read_csv(
+        "results/gaussian_comparison_accuracy.csv"
+    )
 
-plt.show()
+    models = {
+        "baseline": "Baseline CNN",
+        "augmented": "Fixed Augmented CNN",
+        "random_augmented": "Random Augmented CNN"
+    }
+
+    plot_robustness(
+        results,
+        models,
+        noise_column="sigma",
+        xlabel="Gaussian Noise Level (Sigma)",
+        title="CNN Robustness: Fixed vs. Random Noise Augmentation",
+        filename="results/random_noise_accuracy.png"
+    )
+
+    plot_training_curves(
+        models,
+        filename="results/random_training_curves.png"
+    )
+
+
+def visualize_noise_comparison():
+    """Compare robustness across different noise augmentation strategies."""
+
+    gaussian_results = pd.read_csv(
+        "results/gaussian_comparison_accuracy.csv"
+    )
+
+    salt_pepper_results = pd.read_csv(
+        "results/salt_pepper_comparison_accuracy.csv"
+    )
+
+    models = {
+        "baseline": "Baseline CNN",
+        "augmented": "Fixed Gaussian CNN",
+        "random_augmented": "Random Gaussian CNN",
+        "salt_pepper_augmented": "Salt-and-Pepper CNN"
+    }
+
+    # Gaussian noise robustness comparison
+    plot_robustness(
+        gaussian_results,
+        models,
+        noise_column="sigma",
+        xlabel="Gaussian Noise Level (Sigma)",
+        title="CNN Robustness to Gaussian Noise",
+        filename="results/gaussian_comparison_accuracy.png",
+        ylim=(20, 100)
+    )
+
+    # Salt-and-pepper noise robustness comparison
+    plot_robustness(
+        salt_pepper_results,
+        models,
+        noise_column="amount",
+        xlabel="Salt-and-Pepper Noise Level (Amount)",
+        title="CNN Robustness to Salt-and-Pepper Noise",
+        filename="results/salt_pepper_comparison_accuracy.png",
+        ylim=(20, 100)
+    )
+
+    # Training and validation curves for all four models
+    plot_training_curves(
+        models,
+        filename="results/salt_pepper_training_curves.png"
+    )
+
+
+def visualize_architecture_comparison():
+    """Compare the robustness of original and deeper CNN architectures."""
+
+    results = pd.read_csv(
+        "results/architecture_comparison_accuracy.csv"
+    )
+
+    models = {
+        "baseline": "Original Baseline CNN",
+        "augmented": "Original Augmented CNN",
+        "deeper_baseline": "Deeper Baseline CNN",
+        "deeper_augmented": "Deeper Augmented CNN"
+    }
+
+    # Compare robustness under different Gaussian noise levels
+    plot_robustness(
+        results,
+        models,
+        noise_column="sigma",
+        xlabel="Gaussian Noise Level (Sigma)",
+        title="CNN Robustness: Original vs. Deeper Architectures",
+        filename="results/architecture_comparison_accuracy.png",
+        ylim=(50, 100)
+    )
+
+    # Compare training and validation performance
+    plot_training_curves(
+        models,
+        filename="results/architecture_training_curves.png"
+    )
+
+
+if __name__ == "__main__":
+
+    Path("results").mkdir(exist_ok=True)
+
+    # Original experiment (already completed)
+    # visualize_original_experiment()
+
+    # Random Gaussian noise experiment (already completed)
+    # visualize_random_noise_experiment()
+
+    # Different noise types experiment (already completed)
+    # visualize_noise_comparison()
+
+    # Different CNN architectures experiment
+    visualize_architecture_comparison()
+
+    plt.show()

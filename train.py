@@ -10,7 +10,7 @@ from augmentation import (
     add_random_gaussian_noise,
     add_salt_pepper_noise
 )
-from model import CNN
+from model import CNN, DeeperCNN
 
 
 def train_one_epoch(model, train_loader, criterion, optimizer,
@@ -81,19 +81,24 @@ def validate(model, val_loader, criterion):
 
 def train_model(model_name, augment=False, epochs=10,
                 random_sigma=False, noise_type="gaussian",
-                amount=0.3):
-    """Train a CNN and save its model weights and training history."""
+                amount=0.3, model_class=CNN):
+    """Train a selected CNN architecture and save its experimental results."""
     torch.manual_seed(16)
 
     train_loader, val_loader, _ = get_data_loaders(
         batch_size=64, seed=16
     )
 
-    model = CNN()
+    # Initialize the selected CNN architecture
+    model = model_class()
+
     criterion = nn.CrossEntropyLoss()
     optimizer = optim.Adam(model.parameters(), lr=0.001)
 
     history = []
+
+    print(f"\nTraining model: {model_name}")
+    print(f"Architecture: {model_class.__name__}")
 
     for epoch in range(1, epochs + 1):
 
@@ -153,11 +158,30 @@ if __name__ == "__main__":
     # train_model("random_augmented", augment=True,
     #             epochs=10, random_sigma=True)
 
-    # Salt-and-Pepper noise experiment
+    # Salt-and-Pepper noise experiment (already completed)
+    # train_model(
+    #     "salt_pepper_augmented",
+    #     augment=True,
+    #     epochs=10,
+    #     noise_type="salt_pepper",
+    #     amount=0.3
+    # )
+
+    # Deeper CNN trained on clean images only
     train_model(
-        "salt_pepper_augmented",
+        "deeper_baseline",
+        augment=False,
+        epochs=10,
+        model_class=DeeperCNN
+    )
+
+    # Deeper CNN trained with fixed Gaussian noise augmentation
+    # Each image has a 50% probability of receiving noise with sigma = 0.3
+    train_model(
+        "deeper_augmented",
         augment=True,
         epochs=10,
-        noise_type="salt_pepper",
-        amount=0.3
+        random_sigma=False,
+        noise_type="gaussian",
+        model_class=DeeperCNN
     )
