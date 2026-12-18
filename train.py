@@ -5,12 +5,13 @@ import pandas as pd
 from pathlib import Path
 
 from dataset import get_data_loaders
-from augmentation import add_gaussian_noise
+from augmentation import add_gaussian_noise, add_random_gaussian_noise
 from model import CNN
 
 
 def train_one_epoch(model, train_loader, criterion, optimizer,
-                    augment=False, sigma=0.3, probability=0.5):
+                    augment=False, sigma=0.3, probability=0.5,
+                    random_sigma=False):
     """Train the CNN for one epoch with optional Gaussian noise augmentation."""
     model.train()
 
@@ -22,9 +23,15 @@ def train_one_epoch(model, train_loader, criterion, optimizer,
 
         if augment:
             mask = torch.rand(images.size(0), 1, 1, 1) < probability
-            images = torch.where(
-                mask, add_gaussian_noise(images, sigma), images
-            )
+
+            # Select fixed or random Gaussian noise
+            if random_sigma:
+                noisy_images = add_random_gaussian_noise(images)
+            else:
+                noisy_images = add_gaussian_noise(images, sigma)
+
+            # Apply noise only to selected images
+            images = torch.where(mask, noisy_images, images)
 
         optimizer.zero_grad()
 
@@ -42,7 +49,7 @@ def train_one_epoch(model, train_loader, criterion, optimizer,
 
 
 def validate(model, val_loader, criterion):
-    """Calculate validation loss and accuracy without updating model parameters."""
+    """Calculate validation loss and accuracy on clean images."""
     model.eval()
 
     total_loss = 0
@@ -62,7 +69,7 @@ def validate(model, val_loader, criterion):
     return total_loss / total, correct / total * 100
 
 
-def train_model(model_name, augment=False, epochs=10):
+def train_model(model_name, augment=False, epochs=10, random_sigma=False):
     """Train a CNN and save its model weights and training history."""
     torch.manual_seed(16)
 
@@ -80,7 +87,8 @@ def train_model(model_name, augment=False, epochs=10):
 
         train_loss, train_acc = train_one_epoch(
             model, train_loader, criterion, optimizer,
-            augment=augment
+            augment=augment,
+            random_sigma=random_sigma
         )
 
         val_loss, val_acc = validate(
@@ -106,11 +114,13 @@ def train_model(model_name, augment=False, epochs=10):
     Path("models").mkdir(exist_ok=True)
     Path("results").mkdir(exist_ok=True)
 
+    # Save the model weights after the final epoch
     torch.save(
         model.state_dict(),
         f"models/{model_name}_cnn.pth"
     )
 
+    # Save training and validation history
     pd.DataFrame(history).to_csv(
         f"results/{model_name}_history.csv",
         index=False
@@ -120,5 +130,11 @@ def train_model(model_name, augment=False, epochs=10):
 
 
 if __name__ == "__main__":
-    train_model("baseline", augment=False, epochs=10)
-    train_model("augmented", augment=True, epochs=10)
+
+    # Original experiments (already completed)
+    # train_model("baseline", augment=False, epochs=10)
+    # train_model("augmented", augment=True, epochs=10)
+
+    # Random Gaussian noise experiment
+    train_model("random_augmented", augment=True,
+                epochs=10, random_sigma=True)

@@ -11,6 +11,26 @@ def add_gaussian_noise(images, sigma=0.3):
     return torch.clamp(noisy_images, 0.0, 1.0)
 
 
+def add_random_gaussian_noise(images):
+    """Add Gaussian noise with a randomly selected sigma for each image."""
+    noise_levels = torch.tensor(
+        [0.1, 0.2, 0.3, 0.4, 0.5],
+        device=images.device,
+        dtype=images.dtype
+    )
+
+    # Randomly select one noise level for each image
+    indices = torch.randint(
+        0, len(noise_levels), (images.size(0),),
+        device=images.device
+    )
+
+    # Reshape sigma values for broadcasting
+    sigma = noise_levels[indices].view(-1, 1, 1, 1)
+
+    return add_gaussian_noise(images, sigma)
+
+
 if __name__ == "__main__":
     torch.manual_seed(16)
 
@@ -33,7 +53,7 @@ if __name__ == "__main__":
     plt.suptitle(f"Gaussian Noise - Label: {labels[0].item()}")
     plt.tight_layout()
 
-    # Sanity Check
+    # Sanity Check: Fixed Gaussian Noise
     noisy_images = add_gaussian_noise(images, sigma=0.3)
 
     assert noisy_images.shape == images.shape
@@ -41,10 +61,20 @@ if __name__ == "__main__":
     assert noisy_images.max().item() <= 1
     assert torch.equal(add_gaussian_noise(images, 0), images)
 
+    # Sanity Check: Random Gaussian Noise
+    random_noisy_images = add_random_gaussian_noise(images)
+
+    assert random_noisy_images.shape == images.shape
+    assert random_noisy_images.min().item() >= 0
+    assert random_noisy_images.max().item() <= 1
+
     print("All noise validation checks passed.")
 
-    # Save Figure
+    # Save Figure without overwriting the original
     Path("results").mkdir(exist_ok=True)
-    plt.savefig("results/noise_examples.png", dpi=300, bbox_inches="tight")
+    figure_path = Path("results/noise_examples.png")
+
+    if not figure_path.exists():
+        plt.savefig(figure_path, dpi=300, bbox_inches="tight")
 
     plt.show()
